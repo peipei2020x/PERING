@@ -1,0 +1,1443 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>PERINGサーチ v2.2 (Mobile Fix)</title>
+    <style>
+        /* --- 変数定義 --- */
+        :root {
+            --base-bg-color: #0D0D0D;
+            --surface-bg-color: rgba(28, 28, 30, 0.75);
+            --surface-bg-color-solid: rgb(22, 22, 24);
+            --primary-text-color: #f5f5f7;
+            --secondary-text-color: #a1a1a6;
+            
+            /* テーマカラー (JSで動的に変更) */
+            --accent-color: #8B5CF6; 
+            
+            --danger-color: #FF453A;
+            --danger-hover-color: #ff6861;
+            --border-color: rgba(255, 255, 255, 0.1);
+            --shadow-color: rgba(0, 0, 0, 0.5);
+            --font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto', 'Helvetica Neue', Arial, sans-serif;
+        }
+
+        /* --- 全体のスタイル --- */
+        *, *::before, *::after { box-sizing: border-box; }
+
+        body {
+            font-family: var(--font-family);
+            background-color: var(--base-bg-color);
+            color: var(--primary-text-color);
+            margin: 0;
+            /* スマホでのバウンススクロール防止と固定 */
+            overflow: hidden;
+            width: 100%; height: 100dvh; /* dynamic viewport height */
+            transition: zoom 0.3s ease; 
+        }
+
+        /* --- 背景メディア --- */
+        #background-media-container {
+            position: fixed;
+            top: 0; left: 0; width: 100%; height: 100%;
+            z-index: -2;
+            transition: filter 0.4s ease;
+            background-size: cover;
+            background-position: center;
+        }
+
+        #background-media-container video {
+            width: 100%; height: 100%;
+            object-fit: cover;
+        }
+
+        /* --- ヘッダー --- */
+        .main-header {
+            position: fixed;
+            top: 0; left: 0; width: 100%;
+            padding: 15px 30px;
+            display: flex; justify-content: space-between; align-items: center;
+            z-index: 100;
+            transition: padding 0.3s;
+        }
+        .logo {
+            display: flex; align-items: center;
+            font-size: 1.5rem; font-weight: 600;
+            cursor: pointer;
+        }
+        .logo svg {
+            width: 28px; height: 28px; margin-right: 10px;
+            fill: var(--accent-color);
+            transition: fill 0.3s ease;
+        }
+        .header-actions { display: flex; align-items: center; gap: 12px; }
+        .header-icon-btn, .header-icon-link {
+            width: 36px; height: 36px;
+            background: transparent; border: none; border-radius: 50%;
+            cursor: pointer; display: flex; justify-content: center; align-items: center;
+            color: var(--secondary-text-color);
+            transition: background-color 0.2s ease, color 0.2s ease;
+            -webkit-tap-highlight-color: transparent; /* スマホでのタップハイライト消去 */
+        }
+        .header-icon-btn:hover, .header-icon-link:hover {
+            background-color: rgba(255, 255, 255, 0.1);
+            color: var(--primary-text-color);
+        }
+        .header-icon-btn svg, .header-icon-link svg {
+            width: 22px; height: 22px; fill: currentColor;
+        }
+        .header-icon-link[href="#"] { cursor: default; pointer-events: none; }
+        .header-icon-link[href="#"]:hover { background-color: transparent; }
+        
+        #clock {
+            font-size: 1.1rem; font-weight: 500;
+            color: var(--primary-text-color); padding: 0 10px;
+            display: none;
+        }
+
+        /* --- メインコンテンツ --- */
+        .container {
+            display: flex; flex-direction: column;
+            justify-content: center; align-items: center;
+            height: 100%; padding: 20px;
+            padding-bottom: 100px; /* キーボードやショートカット用に余裕を持たせる */
+        }
+        .search-container {
+            width: 100%; max-width: 680px;
+            text-align: center; position: relative;
+            z-index: 10; /* ショートカットより手前に */
+        }
+        .main-title, .main-subtitle { transition: outline 0.2s ease, box-shadow 0.2s ease; }
+        .main-title { 
+            font-size: 3.5rem; font-weight: 700; letter-spacing: -1px; margin: 0; color: #FFFFFF; 
+            text-shadow: 0 2px 10px rgba(0,0,0,0.3);
+        }
+        .main-subtitle {
+            font-size: 1.1rem; color: var(--secondary-text-color);
+            margin: 10px 0 30px 0; max-width: 500px;
+            margin-left: auto; margin-right: auto;
+            text-shadow: 0 1px 5px rgba(0,0,0,0.5);
+        }
+        [contenteditable="true"] {
+            outline: 2px dashed var(--accent-color);
+            padding: 5px 10px; border-radius: 8px; cursor: text;
+            box-shadow: 0 0 15px rgba(139, 92, 246, 0.3);
+            background: rgba(0,0,0,0.3);
+        }
+
+        /* --- 検索バー --- */
+        .search-bar { position: relative; display: flex; width: 100%; }
+        #search-input {
+            flex-grow: 1; padding: 18px 25px; padding-left: 55px;
+            font-size: 1.1rem; color: var(--primary-text-color);
+            background-color: var(--surface-bg-color-solid);
+            border: 1px solid var(--border-color); border-radius: 12px;
+            box-shadow: 0 5px 25px var(--shadow-color);
+            transition: all 0.3s ease;
+            appearance: none; -webkit-appearance: none;
+            width: 100%; /* モバイル対応 */
+        }
+        #search-input::placeholder { color: var(--secondary-text-color); }
+        #search-input:hover { border-color: rgba(255, 255, 255, 0.3); }
+        #search-input:focus {
+            outline: none; border-color: var(--accent-color);
+            box-shadow: 0 0 0 4px rgba(139, 92, 246, 0.3);
+        }
+        .search-icon {
+            position: absolute; top: 50%; left: 20px;
+            transform: translateY(-50%); width: 22px; height: 22px;
+            fill: var(--secondary-text-color); transition: fill 0.3s ease;
+            pointer-events: none;
+        }
+        #search-input:focus ~ .search-icon { fill: var(--accent-color); }
+        
+        .search-button {
+            position: absolute; right: 8px; top: 50%;
+            transform: translateY(-50%);
+            background-color: var(--accent-color); color: white;
+            border: none; padding: 10px 22px;
+            font-size: 1rem; font-weight: 500; border-radius: 8px;
+            cursor: pointer; transition: all 0.2s ease;
+        }
+        .search-button:hover {
+            filter: brightness(1.1);
+            transform: translateY(-50%) scale(1.05);
+        }
+
+        /* クイック検索エンジンセレクター */
+        #quick-engine-selector {
+            display: flex; justify-content: center; gap: 8px;
+            margin-top: 15px; transition: all 0.3s ease;
+            height: 32px; overflow: hidden;
+            flex-wrap: wrap; /* モバイルで折り返し */
+        }
+        #quick-engine-selector.hidden {
+            opacity: 0; visibility: hidden; transform: translateY(-10px);
+            height: 0; margin-top: 0;
+        }
+        #quick-engine-selector input[type="radio"] { display: none; }
+        #quick-engine-selector label {
+            cursor: pointer; padding: 6px 14px; border-radius: 18px;
+            background-color: var(--surface-bg-color);
+            border: 1px solid transparent; color: var(--secondary-text-color);
+            font-size: 0.8rem; transition: all 0.2s ease;
+        }
+        #quick-engine-selector label:hover {
+            background-color: rgba(255, 255, 255, 0.1); color: var(--primary-text-color);
+        }
+        #quick-engine-selector input[type="radio"]:checked + label {
+            background-color: var(--accent-color); color: white;
+            font-weight: 500; border-color: var(--accent-color);
+        }
+
+        /* インスタント検索結果 */
+        #instant-results {
+            position: absolute; top: calc(100% + 10px); left: 0; width: 100%;
+            background: var(--surface-bg-color-solid);
+            border: 1px solid var(--border-color); border-radius: 12px;
+            box-shadow: 0 8px 30px var(--shadow-color);
+            backdrop-filter: blur(12px) saturate(180%);
+            z-index: 80; text-align: left; overflow: hidden;
+        }
+        #instant-results-header {
+            display: flex; align-items: center; padding: 8px 15px;
+            border-bottom: 1px solid var(--border-color);
+            font-size: 0.8rem; color: var(--secondary-text-color);
+        }
+        #instant-engine-selector { margin-left: auto; display: flex; gap: 5px; }
+        #instant-engine-selector .engine-tab {
+            padding: 4px 10px; border-radius: 15px; cursor: pointer;
+            transition: all 0.2s ease;
+        }
+        #instant-engine-selector .engine-tab:hover { background-color: rgba(255,255,255,0.1); }
+        #instant-engine-selector .engine-tab.active {
+            background-color: var(--accent-color); color: white; font-weight: 500;
+        }
+        #instant-results-list { list-style: none; padding: 0; margin: 0; max-height: 300px; overflow-y: auto; }
+        #instant-results-list li {
+            padding: 12px 20px; cursor: pointer; transition: background-color 0.2s ease;
+        }
+        #instant-results-list li:hover { background-color: rgba(255, 255, 255, 0.08); }
+        .hidden { display: none !important; }
+
+        /* --- パネル共通スタイル --- */
+        .overlay { 
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%; 
+            background-color: rgba(0, 0, 0, 0.6); backdrop-filter: blur(8px); 
+            z-index: 99; transition: opacity 0.3s ease;
+        }
+        .panel {
+            position: fixed; top: 50%; left: 50%; 
+            transform: translate(-50%, -50%) scale(1);
+            width: 90%; max-width: 450px;
+            background: rgba(22, 22, 24, 0.9);
+            border: 1px solid var(--border-color);
+            border-radius: 18px; padding: 20px 25px;
+            z-index: 100; box-shadow: 0 15px 40px var(--shadow-color);
+            backdrop-filter: blur(25px) saturate(180%);
+            max-height: 85vh; overflow-y: auto;
+            transition: transform 0.3s ease, opacity 0.3s ease;
+            -webkit-overflow-scrolling: touch;
+        }
+        .overlay.hidden, .panel.hidden { pointer-events: none; opacity: 0; }
+        .panel.hidden { transform: translate(-50%, -50%) scale(0.95); }
+        
+        .panel h3 {
+            margin-top: 5px; margin-bottom: 25px; font-weight: 600;
+            border-bottom: 1px solid var(--border-color); padding-bottom: 10px;
+        }
+        .setting-item { margin-bottom: 25px; }
+        .setting-item label, .setting-item-title {
+            display: block; margin-bottom: 12px; color: var(--secondary-text-color); font-size: 0.9rem;
+        }
+        .setting-item input[type="text"], .setting-item input[type="url"], .setting-item input[type="range"], .setting-item select {
+            width: 100%; background-color: rgba(0,0,0,0.25);
+            border: 1px solid var(--border-color); color: var(--primary-text-color);
+            border-radius: 8px; padding: 12px; /* タッチしやすいようにパディング拡大 */
+            font-size: 16px; /* iOSでのズーム防止 */
+        }
+        .setting-item input[type="color"] {
+            -webkit-appearance: none; appearance: none; width: 100%; height: 40px;
+            border: none; padding: 0; background-color: transparent; cursor: pointer;
+        }
+        .setting-item input[type="color"]::-webkit-color-swatch { border-radius: 8px; border: 1px solid var(--border-color); }
+        
+        .file-input-group { display: flex; gap: 10px; }
+        .file-input-group input[type="text"] { flex-grow: 1; }
+        .action-btn {
+            padding: 10px 15px; border-radius: 8px; border: 1px solid var(--border-color);
+            background-color: rgba(255,255,255,0.1); color: var(--primary-text-color);
+            cursor: pointer; transition: background-color 0.2s;
+        }
+        .action-btn:hover { background-color: rgba(255,255,255,0.2); }
+        .checkbox-container { display: flex; align-items: center; min-height: 44px; } /* タッチしやすく */
+        .checkbox-container label { margin: 0 0 0 12px; }
+        .danger-btn {
+            width: 100%; padding: 12px; margin-top: 10px; border: none;
+            border-radius: 8px; background-color: var(--danger-color); color: white;
+            font-size: 0.95rem; font-weight: 500; cursor: pointer; transition: background-color 0.2s;
+        }
+        .danger-btn:hover { background-color: var(--danger-hover-color); }
+        .setting-note { font-size: 0.8rem; color: var(--secondary-text-color); margin-top: 8px; line-height: 1.5; }
+
+        #settings-engine-selector { display: flex; justify-content: center; gap: 8px; flex-wrap: wrap; }
+        #settings-engine-selector input[type="radio"] { display: none; }
+        #settings-engine-selector label {
+            cursor: pointer; padding: 8px 16px; border-radius: 20px;
+            color: var(--secondary-text-color); background-color: rgba(255, 255, 255, 0.05);
+            transition: all 0.2s ease; font-size: 0.85rem; margin-bottom: 5px;
+        }
+        #settings-engine-selector label:hover { background-color: rgba(255, 255, 255, 0.1); color: var(--primary-text-color); }
+        #settings-engine-selector input[type="radio"]:checked + label {
+            background-color: var(--accent-color); color: white; font-weight: 500;
+        }
+
+        /* カスタムエンジン */
+        #add-custom-engine-form { display: flex; flex-direction: column; gap: 10px; }
+        #custom-engine-list { list-style: none; padding: 0; margin: 0 0 15px 0; }
+        #custom-engine-list li {
+            display: flex; justify-content: space-between; align-items: center;
+            background-color: rgba(0,0,0,0.2); padding: 8px 12px; border-radius: 8px; margin-bottom: 8px; font-size: 0.9rem;
+        }
+        .delete-engine-btn {
+            background: none; border: none; color: var(--secondary-text-color);
+            cursor: pointer; font-size: 1.2rem; padding: 0 10px; /* タッチ幅拡大 */
+        }
+        .delete-engine-btn:hover { color: var(--danger-color); }
+        
+        .import-export-container { display: flex; gap: 10px; }
+        .import-export-container .action-btn { flex-grow: 1; text-align: center; }
+
+        /* --- ショートカット --- */
+        #shortcuts-container {
+            position: fixed; bottom: 30px; left: 50%;
+            transform: translateX(-50%) translateY(20px);
+            opacity: 0; visibility: hidden;
+            width: 90%; max-width: 680px; padding: 0;
+            border-radius: 16px; background: var(--surface-bg-color);
+            border: 1px solid var(--border-color);
+            backdrop-filter: blur(12px) saturate(180%);
+            box-shadow: 0 8px 30px var(--shadow-color);
+            transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1), opacity 0.3s ease, visibility 0.3s;
+            z-index: 50; overflow: hidden;
+        }
+        #shortcuts-container.visible { transform: translateX(-50%) translateY(0); opacity: 1; visibility: visible; }
+        #shortcuts-header { display: flex; align-items: center; padding: 8px 15px; border-bottom: 1px solid var(--border-color); }
+        #shortcut-categories { flex-grow: 1; display: flex; gap: 5px; align-items: center; overflow-x: auto; -webkit-overflow-scrolling: touch; scrollbar-width: none; }
+        #shortcut-categories::-webkit-scrollbar { display: none; }
+        
+        .shortcut-category-tab {
+            padding: 8px 14px; font-size: 0.85rem; color: var(--secondary-text-color); /* タッチ用に少し大きく */
+            border-radius: 8px; cursor: pointer; transition: all 0.2s ease; white-space: nowrap;
+        }
+        .shortcut-category-tab:hover { background-color: rgba(255,255,255,0.1); color: var(--primary-text-color); }
+        .shortcut-category-tab.active { background-color: var(--accent-color); color: white; font-weight: 500; }
+        #shortcuts-actions { display: flex; gap: 8px; margin-left: 10px; }
+        .shortcut-action-btn {
+            background: none; border: none; color: var(--secondary-text-color); cursor: pointer;
+            padding: 8px; display: flex; align-items: center; justify-content: center;
+            border-radius: 5px; transition: all 0.2s ease;
+        }
+        .shortcut-action-btn:hover { background-color: rgba(255,255,255,0.1); color: var(--primary-text-color); }
+        .shortcut-action-btn svg { width: 18px; height: 18px; fill: currentColor; }
+        #edit-category-controls { display: none; gap: 5px; }
+        #shortcuts-container.editing #edit-category-controls { display: flex; }
+
+        #shortcut-items-wrapper { 
+            display: flex; gap: 15px; padding: 15px; 
+            transition: opacity 0.3s ease; 
+            overflow-x: auto; 
+            -webkit-overflow-scrolling: touch;
+        }
+        .shortcut-item, .add-shortcut-btn {
+            display: flex; flex-direction: column; align-items: center;
+            text-decoration: none; color: var(--primary-text-color);
+            width: 70px; height: 80px; flex-shrink: 0; position: relative; /* 幅を微調整 */
+        }
+        .shortcut-icon-wrapper {
+            width: 50px; height: 50px; border-radius: 12px; background-color: rgba(0,0,0,0.25);
+            display: flex; justify-content: center; align-items: center;
+            font-size: 1.5rem; font-weight: 500; margin-bottom: 8px;
+            transition: transform 0.2s ease;
+        }
+        .shortcut-icon-wrapper img { width: 100%; height: 100%; object-fit: cover; border-radius: 12px; }
+        .shortcut-name { font-size: 0.7rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; text-align: center; }
+        .shortcut-item:hover .shortcut-icon-wrapper { transform: scale(1.1); background-color: rgba(0,0,0,0.4); }
+        
+        /* 削除ボタンはスマホでも押しやすく */
+        .delete-shortcut-btn {
+            position: absolute; top: -8px; right: 0; width: 24px; height: 24px;
+            border-radius: 50%; border: none; background-color: var(--danger-color);
+            color: white; font-size: 14px; line-height: 24px; text-align: center;
+            cursor: pointer; opacity: 0; transform: scale(0.8); transition: opacity 0.2s, transform 0.2s; display: none;
+            z-index: 10;
+        }
+        #shortcuts-container.editing .shortcut-item:hover .delete-shortcut-btn,
+        #shortcuts-container.editing .delete-shortcut-btn { display: block; opacity: 1; transform: scale(1); }
+        .add-shortcut-btn { cursor: pointer; }
+        
+        /* --- メモ帳 --- */
+        #memo-container {
+            position: fixed; bottom: 30px; left: 30px; width: 320px; height: 400px;
+            transform: translateY(20px) scale(0.95); opacity: 0; visibility: hidden;
+            border-radius: 16px; background: var(--surface-bg-color);
+            border: 1px solid var(--border-color); backdrop-filter: blur(12px) saturate(180%);
+            box-shadow: 0 8px 30px var(--shadow-color); transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+            z-index: 60; display: flex; flex-direction: column;
+        }
+        #memo-container.visible { transform: translateY(0) scale(1); opacity: 1; visibility: visible; }
+        #memo-container.minimized { height: 40px; width: 180px; transform: translateY(0) translateX(0); }
+        #memo-header { display: flex; align-items: center; padding: 8px 10px 8px 15px; border-bottom: 1px solid var(--border-color); cursor: grab; }
+        #memo-title { font-size: 0.9rem; font-weight: 500; flex-grow: 1; }
+        #memo-actions button { background: none; border: none; color: var(--secondary-text-color); cursor: pointer; padding: 5px; margin-left: 5px; }
+        #memo-actions button:hover { color: var(--primary-text-color); }
+        #memo-textarea {
+            flex-grow: 1; padding: 15px; background: transparent; border: none;
+            color: var(--primary-text-color); font-size: 16px; /* iOS zoom fix */
+            line-height: 1.6; resize: none;
+        }
+        #memo-container.minimized #memo-textarea { display: none; }
+        #memo-textarea:focus { outline: none; }
+
+        /* --- 履歴パネル --- */
+        #history-panel { max-width: 400px; }
+        #history-list { list-style: none; padding: 0; margin: 0; max-height: 40vh; overflow-y: auto; }
+        #history-list li {
+            display: flex; justify-content: space-between; align-items: center;
+            padding: 12px 15px; cursor: pointer; border-bottom: 1px solid var(--border-color);
+            font-size: 0.9rem;
+        }
+        #history-list li:hover { background-color: rgba(255, 255, 255, 0.08); }
+        .delete-history-btn { background: none; border: none; color: var(--secondary-text-color); cursor: pointer; font-size: 1.2rem; padding: 0 10px; }
+        .delete-history-btn:hover { color: var(--danger-color); }
+
+        /* オーディオプレイヤー (BGM/Radio) */
+        #audio-player-panel {
+            position: fixed; top: 70px; right: 30px; width: 300px;
+            background: var(--surface-bg-color); border: 1px solid var(--border-color);
+            border-radius: 16px; backdrop-filter: blur(12px) saturate(180%);
+            box-shadow: 0 8px 30px var(--shadow-color);
+            padding: 15px; z-index: 90;
+            opacity: 0; visibility: hidden; transform: translateY(-10px);
+            transition: all 0.3s ease;
+        }
+        #audio-player-panel.visible { opacity: 1; visibility: visible; transform: translateY(0); }
+        
+        .audio-controls { display: flex; align-items: center; justify-content: center; gap: 15px; margin-bottom: 15px; }
+        .audio-btn {
+            background: none; border: none; color: var(--primary-text-color);
+            cursor: pointer; width: 40px; height: 40px; border-radius: 50%;
+            display: flex; justify-content: center; align-items: center;
+            background-color: rgba(255,255,255,0.1); transition: all 0.2s;
+        }
+        .audio-btn:hover { background-color: var(--accent-color); color: white; }
+        .audio-btn svg { width: 20px; height: 20px; fill: currentColor; }
+        
+        .audio-volume-container { display: flex; align-items: center; gap: 10px; font-size: 0.8rem; color: var(--secondary-text-color); margin-bottom: 15px; }
+        .audio-volume-slider { flex-grow: 1; height: 4px; -webkit-appearance: none; background: rgba(255,255,255,0.2); border-radius: 2px; }
+        .audio-volume-slider::-webkit-slider-thumb { -webkit-appearance: none; width: 12px; height: 12px; background: var(--primary-text-color); border-radius: 50%; cursor: pointer; }
+
+        .audio-source-selector { margin-bottom: 10px; }
+        .audio-source-selector select { width: 100%; padding: 10px; border-radius: 8px; background: rgba(0,0,0,0.3); color: var(--primary-text-color); border: 1px solid var(--border-color); font-size: 16px; }
+        .audio-custom-input { display: none; width: 100%; margin-top: 8px; }
+        .audio-custom-input.visible { display: block; }
+
+        /* 追加パネル（ショートカット追加） */
+        #add-shortcut-panel button {
+            background-color: var(--accent-color); color: white; border: none;
+            padding: 12px; font-size: 1rem; border-radius: 8px; cursor: pointer; width: 100%; margin-top: 10px;
+        }
+
+        /* ★★★ モバイル対応メディアクエリ (v2.2追加) ★★★ */
+        @media (max-width: 768px) {
+            .main-header { padding: 10px 15px; }
+            .logo { font-size: 1.2rem; }
+            .logo svg { width: 24px; height: 24px; margin-right: 5px; }
+            .header-actions { gap: 5px; }
+            .header-icon-btn, .header-icon-link { width: 32px; height: 32px; }
+            #clock { font-size: 0.9rem; padding: 0 5px; }
+
+            .main-title { font-size: 2.5rem; }
+            .main-subtitle { font-size: 0.9rem; margin-bottom: 20px; }
+
+            .search-container { width: 95%; }
+            .search-bar #search-input { padding: 15px 20px 15px 45px; font-size: 1rem; }
+            .search-icon { left: 15px; width: 18px; height: 18px; }
+            .search-button { padding: 8px 15px; font-size: 0.9rem; }
+
+            /* パネル類を中央モーダル化 */
+            #audio-player-panel, #memo-container {
+                position: fixed; top: 50%; left: 50%; right: auto; bottom: auto;
+                transform: translate(-50%, -50%) scale(0.95);
+                width: 90%; max-width: 350px;
+            }
+            #audio-player-panel.visible, #memo-container.visible {
+                transform: translate(-50%, -50%) scale(1);
+            }
+            #memo-container { height: 50vh; }
+            #memo-container.minimized {
+                top: auto; bottom: 80px; left: 50%;
+                transform: translateX(-50%);
+                width: 90%;
+            }
+
+            #shortcuts-container { width: 96%; bottom: 15px; }
+            .shortcut-item { width: 60px; }
+            .shortcut-icon-wrapper { width: 45px; height: 45px; }
+            
+            /* 設定パネルなどの幅調整 */
+            .panel { width: 95%; max-height: 90vh; padding: 15px 20px; }
+        }
+        
+        /* 横画面スマホなど */
+        @media (max-height: 500px) {
+            .container { padding-top: 60px; justify-content: flex-start; height: auto; overflow-y: auto; }
+            .main-title { margin-top: 20px; font-size: 2rem; }
+            #shortcuts-container { position: relative; bottom: 0; transform: none; margin-top: 30px; margin-bottom: 30px; opacity: 1; visibility: visible; width: 100%; left: 0; }
+            #shortcuts-container.visible { transform: none; }
+        }
+
+    </style>
+</head>
+<body>
+    <!-- 背景 -->
+    <div id="background-media-container"><video id="bg-video" autoplay loop muted playsinline></video></div>
+    
+    <!-- ヘッダー -->
+    <header class="main-header">
+        <div class="logo">
+             <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M15.5 14h-.79l-.28-.27A6.471 6.471 0 0 0 16 9.5 6.5 6.5 0 1 0 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z"></path></svg>
+            PERING
+        </div>
+        <div class="header-actions">
+            <div id="clock"></div>
+            <!-- BGM/Radio ボタン -->
+            <button id="audio-btn" class="header-icon-btn" aria-label="BGM・ラジオ">
+                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 3v10.55c-.59-.34-1.27-.55-2-.55-2.21 0-4 1.79-4 4s1.79 4 4 4 4-1.79 4-4V7h4V3h-6z"></path></svg>
+            </button>
+            <button id="history-btn" class="header-icon-btn" aria-label="検索履歴">
+                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><path d="M13 3c-4.97 0-9 4.03-9 9H1l3.89 3.89.07.14L9 12H6c0-3.87 3.13-7 7-7s7 3.13 7 7-3.13 7-7 7c-1.93 0-3.68-.79-4.94-2.06l-1.42 1.42C8.27 19.99 10.51 21 13 21c4.97 0 9-4.03 9-9s-4.03-9-9-9zm-1 5v5l4.28 2.54.72-1.21-3.5-2.08V8H12z"></path></svg>
+            </button>
+            <button id="memo-btn" class="header-icon-btn" aria-label="メモ帳">
+                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><path d="M14 2H6c-1.1 0-1.99.9-1.99 2L4 20c0 1.1.89 2 1.99 2H18c1.1 0 2-.9 2-2V8l-6-6zm2 16H8v-2h8v2zm0-4H8v-2h8v2zm-3-5V3.5L18.5 9H13z"></path></svg>
+            </button>
+            <button id="shortcuts-btn" class="header-icon-btn" aria-label="ショートカット">
+                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M4 8h4V4H4v4zm6 12h4v-4h-4v4zm-6 0h4v-4H4v4zm0-6h4v-4H4v4zm6 0h4v-4h-4v4zm6-10v4h4V4h-4zm-6 4h4V4h-4v4zm6 6h4v-4h-4v4zm0 6h4v-4h-4v4z"></path></svg>
+            </button>
+            <button id="settings-btn" class="header-icon-btn" aria-label="設定">
+                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19.43 12.98c.04-.32.07-.64.07-.98s-.03-.66-.07-.98l2.11-1.65c.19-.15.24-.42.12-.64l-2-3.46c-.12-.22-.39-.3-.61-.22l-2.49 1c-.52-.4-1.08-.73-1.69-.98l-.38-2.65C14.46 2.18 14.25 2 14 2h-4c-.25 0-.46.18-.49.42l-.38 2.65c-.61.25-1.17.59-1.69.98l-2.49-1c-.23-.09-.49 0-.61.22l-2 3.46c-.13.22-.07.49.12.64l2.11 1.65c-.04.32-.07.65-.07.98s.03.66.07.98l-2.11 1.65c-.19.15-.24.42-.12.64l2 3.46c.12.22.39.3.61.22l2.49-1c.52.4 1.08.73 1.69.98l.38 2.65c.03.24.24.42.49.42h4c.25 0 .46-.18.49-.42l.38-2.65c.61-.25 1.17-.59 1.69-.98l2.49 1c.23.09.49 0 .61-.22l2-3.46c.12-.22.07-.49-.12-.64l-2.11-1.65zM12 15.5c-1.93 0-3.5-1.57-3.5-3.5s1.57-3.5 3.5-3.5 3.5 1.57 3.5 3.5-1.57 3.5-3.5 3.5z"></path></svg>
+            </button>
+             <a id="user-icon-link" class="header-icon-link" aria-label="ユーザー" href="#" target="_blank" rel="noopener noreferrer">
+                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z"></path></svg>
+            </a>
+        </div>
+    </header>
+
+    <!-- コンテンツ -->
+    <div class="container">
+        <main class="search-container">
+            <h1 id="main-title" class="main-title">エンジンサーチ</h1>
+            <p id="main-subtitle" class="main-subtitle">あなただけの検索を今ここに</p>
+            
+            <form id="search-form" novalidate>
+                <div class="search-bar">
+                    <input type="text" id="search-input" placeholder="検索..." autocomplete="off" required>
+                    <svg class="search-icon" focusable="false" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M15.5 14h-.79l-.28-.27A6.471 6.471 0 0 0 16 9.5 6.5 6.5 0 1 0 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z"></path></svg>
+                    <button type="submit" class="search-button">Search</button>
+                </div>
+                <div id="quick-engine-selector" class="hidden"></div>
+            </form>
+            
+            <div id="instant-results" class="hidden">
+                <div id="instant-results-header">
+                    <span>検索候補</span>
+                    <div id="instant-engine-selector"></div>
+                </div>
+                <ul id="instant-results-list"></ul>
+            </div>
+        </main>
+    </div>
+
+    <!-- オーディオプレイヤーパネル -->
+    <div id="audio-overlay" class="overlay hidden"></div>
+    <div id="audio-player-panel">
+        <h3 style="font-size: 1rem; margin-top: 0; border-bottom: none;">BGM / Radio</h3>
+        <div class="audio-source-selector">
+            <select id="audio-source-select">
+                <option value="" disabled selected>音源を選択...</option>
+                <optgroup label="Web Radio">
+                <option value="custom_url">URLを直接入力</option>
+                <option value="local_file">ローカルファイルを選択</option>
+            </select>
+            <input type="text" id="audio-url-input" class="audio-custom-input" placeholder="https://example.com/stream.mp3">
+            <input type="file" id="audio-file-input" class="audio-custom-input" accept="audio/*">
+        </div>
+
+        <div class="audio-controls">
+            <button id="audio-play-btn" class="audio-btn" title="再生/一時停止">
+                <svg id="icon-play" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
+                <svg id="icon-pause" class="hidden" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/></svg>
+            </button>
+        </div>
+        
+        <div class="audio-volume-container">
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3c0-1.77-1.02-3.29-2.5-4.03v8.05c1.48-.73 2.5-2.25 2.5-4.02zM14 3.23v2.06c2.89.86 5 3.54 5 6.71s-2.11 5.85-5 6.71v2.06c4.01-.91 7-4.49 7-8.77s-2.99-7.86-7-8.77z"/></svg>
+            <input type="range" id="audio-volume" class="audio-volume-slider" min="0" max="1" step="0.05" value="0.5">
+        </div>
+        <p style="font-size: 0.75rem; color: var(--secondary-text-color); text-align: center;">※ブラウザの制限により自動再生はされません。</p>
+        <button id="audio-close-btn" class="action-btn" style="width: 100%; margin-top: 10px;">閉じる</button>
+    </div>
+
+    <!-- 設定パネル -->
+    <div id="settings-overlay" class="overlay hidden"></div>
+    <div id="settings-panel" class="panel hidden">
+        <h3>表示設定</h3>
+        <div class="setting-item">
+            <label for="theme-color-picker">テーマカラー</label>
+            <div style="display: flex; align-items: center; gap: 10px;">
+                <input type="color" id="theme-color-picker" value="#8B5CF6">
+                <button id="reset-theme-btn" class="action-btn" style="padding: 5px 10px; font-size: 0.8rem;">初期色に戻す</button>
+            </div>
+        </div>
+
+        <!-- UIズーム設定 -->
+        <div class="setting-item">
+            <label for="ui-zoom-input">UI全体のサイズ（ズーム率）</label>
+            <input type="range" id="ui-zoom-input" min="0.5" max="1.2" step="0.05" value="1">
+        </div>
+
+        <div class="setting-item">
+            <label for="bg-image-url">背景メディア (URL)</label>
+            <div class="file-input-group">
+                <input type="text" id="bg-image-url" placeholder="画像や動画のURL">
+                <input type="file" id="bg-file-input" accept="image/*,video/*" style="display: none;">
+                <button id="select-file-btn" class="action-btn">ファイル</button>
+            </div>
+        </div>
+        <div class="setting-item">
+            <label for="bg-color">背景色 (メディア未指定時)</label>
+            <input type="color" id="bg-color">
+        </div>
+        <div class="setting-item">
+            <label for="bg-brightness">明るさ</label><input type="range" id="bg-brightness" min="20" max="100">
+        </div>
+        <div class="setting-item">
+            <label for="bg-blur">ぼかし</label><input type="range" id="bg-blur" min="0" max="30">
+        </div>
+        <div class="setting-item checkbox-container">
+            <input type="checkbox" id="show-clock"><label for="show-clock">ヘッダーに時刻を表示する</label>
+        </div>
+
+        <h3>機能設定</h3>
+         <div class="setting-item">
+            <label for="user-icon-url-input">アカウントアイコンのURL</label>
+            <input type="url" id="user-icon-url-input" placeholder="https://example.com">
+        </div>
+        <div class="setting-item checkbox-container"><input type="checkbox" id="enable-shortcuts"><label for="enable-shortcuts">ショートカット機能</label></div>
+        <div class="setting-item checkbox-container"><input type="checkbox" id="enable-memo"><label for="enable-memo">メモ帳機能</label></div>
+        <div class="setting-item checkbox-container"><input type="checkbox" id="enable-history"><label for="enable-history">検索履歴を保存</label></div>
+        
+        <div class="setting-item">
+            <div class="setting-item-title">デフォルト検索エンジン</div>
+            <div id="settings-engine-selector"></div>
+        </div>
+        
+        <div class="setting-item">
+            <div class="setting-item-title">カスタム検索エンジン</div>
+            <ul id="custom-engine-list"></ul>
+            <form id="add-custom-engine-form" novalidate>
+                <input type="text" id="custom-engine-name" placeholder="エンジン名" required style="margin-bottom: 10px;">
+                <input type="url" id="custom-engine-url" placeholder="検索URL (%s を検索語句に)" required>
+                <button type="submit" class="action-btn" style="width: 100%; margin-top: 10px;">追加</button>
+            </form>
+        </div>
+        
+        <!-- データ管理 -->
+        <div class="setting-item">
+             <div class="setting-item-title">データ管理</div>
+             <div class="import-export-container">
+                <button id="export-settings-btn" class="action-btn">軽量エクスポート</button>
+                <button id="import-settings-btn" class="action-btn">インポート</button>
+                <input type="file" id="import-file-input" accept=".json" style="display: none;">
+             </div>
+             <p class="setting-note">※軽量エクスポートでは、ファイルサイズの大きい背景画像などは除外されます。</p>
+        </div>
+        <div class="setting-item">
+            <button id="reset-settings-btn" class="danger-btn">設定をリセット</button>
+        </div>
+        <div class="setting-item" style="text-align: center; margin-top: 30px; margin-bottom: 0;">
+            <button id="terms-of-service-btn" class="action-btn" style="background: none; border: none; opacity: 0.7;">利用規約</button>
+        </div>
+        <button id="settings-close-btn" class="action-btn" style="width: 100%; margin-top: 20px;">設定を閉じる</button>
+    </div>
+
+    <!-- ショートカットV2 -->
+    <div id="shortcuts-container">
+        <div id="shortcuts-header">
+            <div id="shortcut-categories"></div>
+            <div id="shortcuts-actions">
+                <div id="edit-category-controls">
+                    <button id="rename-category-btn" class="shortcut-action-btn"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25z"/></svg></button>
+                    <button id="delete-category-btn" class="shortcut-action-btn"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6v12z"/></svg></button>
+                </div>
+                 <button id="add-category-btn" class="shortcut-action-btn"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 6h-8l-2-2H4c-1.11 0-1.99.89-1.99 2L2 18c0 1.11.89 2 2 2h16c1.11 0 2-.89 2-2V8c0-1.11-.89-2-2-2zm-1 8h-3v3h-2v-3h-3v-2h3V9h2v3h3v2z"/></svg></button>
+                <button id="edit-shortcuts-btn" class="shortcut-action-btn"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M14.06 9.02l.92.92L5.92 19H5v-.92l9.06-9.06M17.66 3c-.25 0-.51.1-.7.29l-1.83 1.83 3.75 3.75 1.83-1.83c.39-.39.39-1.02 0-1.41l-2.34-2.34c-.2-.2-.45-.29-.71-.29zm-3.6 3.19L3 17.25V21h3.75L17.81 9.94l-3.75-3.75z"/></svg></button>
+            </div>
+        </div>
+        <div id="shortcut-items-wrapper"></div>
+    </div>
+
+    <!-- ショートカット追加 -->
+    <div id="add-shortcut-overlay" class="overlay hidden"></div>
+    <div id="add-shortcut-panel" class="panel hidden">
+        <h3>ショートカットを追加</h3>
+        <form id="add-shortcut-form" novalidate>
+            <div class="setting-item"><label>サイト名</label><input type="text" id="shortcut-name-input" required></div>
+            <div class="setting-item"><label>URL</label><input type="url" id="shortcut-url-input" placeholder="https://" required></div>
+            <button type="submit" class="action-btn" style="background:var(--accent-color); color:white; width:100%;">保存</button>
+            <button type="button" id="close-add-shortcut-btn" class="action-btn" style="width:100%; margin-top:10px;">キャンセル</button>
+        </form>
+    </div>
+
+    <!-- メモ帳 -->
+    <div id="memo-overlay" class="overlay hidden"></div>
+    <div id="memo-container">
+        <div id="memo-header">
+            <span id="memo-title">メモ帳</span>
+            <div id="memo-actions">
+                <button id="memo-minimize-btn"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><path d="M20 14H4v-4h16v4z"></path></svg></button>
+                <button id="memo-close-btn"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><path d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"></path></svg></button>
+            </div>
+        </div>
+        <textarea id="memo-textarea" placeholder="ここにメモを入力..."></textarea>
+    </div>
+
+    <!-- 履歴 -->
+    <div id="history-overlay" class="overlay hidden"></div>
+    <div id="history-panel" class="panel hidden">
+        <h3>検索履歴</h3>
+        <ul id="history-list"></ul>
+        <button id="history-close-btn" class="action-btn" style="width: 100%; margin-top: 20px;">閉じる</button>
+    </div>
+
+    <!-- 利用規約・クレジット -->
+    <div id="terms-overlay" class="overlay hidden"></div>
+    <div id="terms-panel" class="panel hidden">
+        <h3>利用規約・クレジット</h3>
+        <div style="font-size: 0.85rem; line-height: 1.6; color: var(--secondary-text-color); max-height: 60vh; overflow-y: auto; padding-right: 5px;">
+            <h4>1. 本サービスの概要とデータプライバシー</h4>
+            <p>本サービス（PERINGサーチ）は、ユーザーのウェブ閲覧を補助するために開発された個人利用のためのカスタムスタートページです。</p>
+            <p style="font-weight: 700; color: var(--primary-text-color);">【重要】すべての設定、ショートカット、メモ、検索履歴などのデータは、ユーザーのウェブブラウザのローカルストレージにのみ保存されます。外部のサーバーには一切送信されず、開発者がデータを収集することもありません。</p>
+
+            <h4>2. 外部サービスとの連携</h4>
+            <p>検索機能は、ユーザーが選択した外部の検索エンジン（Google, Bing, Yahoo!など）のAPIおよびURLに依存しています。</p>
+            <p>インスタント検索（サジェスト機能）についても、各検索エンジンが提供するAPIを利用しています。</p>
+
+            <h4>3. BGM/メディア機能に関する注意点</h4>
+            <p>BGM・ラジオ機能は、ユーザー自身がURLまたはローカルファイルを提供することを前提としています。インターネット上のストリーミングURLを利用する場合、必ず**著作権法**および**各配信元の利用規約**を遵守してください。本サービスは、ユーザーによる著作権侵害について一切の責任を負いません。</p>
+
+            <h4>4. 免責事項</h4>
+            <p>本サービスは「現状のまま」提供され、その完全性、正確性、信頼性、特定の目的への適合性について、いかなる保証も行いません。</p>
+            <p>本サービスの使用または使用不能から生じたいかなる損害（データの損失、業務の中断など）についても、開発者は一切の責任を負いません。</p>
+            <p>本サービスは個人の趣味で開発・公開されており、予告なく機能の変更、停止、または終了する場合があります。</p>
+
+            <h4>5. クレジット・敬意</h4>
+            <p>本サービスに使用されている一部のアイコンは、<a href="https://fonts.google.com/icons" target="_blank" style="color: var(--accent-color);">Material Design</a>のスタイルに基づいており、その開発者に敬意を表します。</p>
+            <p>ショートカット機能のサイトアイコン（Favicon）取得には、一般に公開されている外部サービス（例：<span style="font-weight: 700;">Google S2 Favicon Service</span>）を利用しています。これらのサービスの利用規約および動作に依存しており、永続的な動作を保証するものではありません。</p>
+        </div>
+        <button id="terms-close-btn" class="action-btn" style="width: 100%; margin-top: 20px;">閉じる</button>
+    </div>
+
+    <script>
+    document.addEventListener('DOMContentLoaded', () => {
+        const searchForm = document.getElementById('search-form');
+        const searchInput = document.getElementById('search-input');
+        const clockElement = document.getElementById('clock');
+        const bgMediaContainer = document.getElementById('background-media-container');
+        const bgVideo = document.getElementById('bg-video');
+        const quickEngineSelector = document.getElementById('quick-engine-selector');
+        const logo = document.querySelector('.logo'); 
+        const mainTitle = document.getElementById('main-title'); 
+        const mainSubtitle = document.getElementById('main-subtitle'); 
+
+        // パネル・設定関連
+        const settingsBtn = document.getElementById('settings-btn');
+        const settingsPanel = document.getElementById('settings-panel');
+        const settingsOverlay = document.getElementById('settings-overlay');
+        const settingsCloseBtn = document.getElementById('settings-close-btn');
+        const resetBtn = document.getElementById('reset-settings-btn');
+        const bgImageUrlInput = document.getElementById('bg-image-url');
+        const selectFileBtn = document.getElementById('select-file-btn');
+        const bgFileInput = document.getElementById('bg-file-input');
+        const bgColorInput = document.getElementById('bg-color');
+        const bgBrightnessInput = document.getElementById('bg-brightness');
+        const bgBlurInput = document.getElementById('bg-blur');
+        const showClockInput = document.getElementById('show-clock');
+        const enableShortcutsInput = document.getElementById('enable-shortcuts');
+        const enableMemoInput = document.getElementById('enable-memo');
+        const enableHistoryInput = document.getElementById('enable-history');
+        const settingsEngineSelector = document.getElementById('settings-engine-selector');
+        const userIconLink = document.getElementById('user-icon-link');
+        const userIconUrlInput = document.getElementById('user-icon-url-input');
+        const themeColorPicker = document.getElementById('theme-color-picker');
+        const resetThemeBtn = document.getElementById('reset-theme-btn');
+        
+        // UIズーム
+        const uiZoomInput = document.getElementById('ui-zoom-input');
+
+        // カスタムエンジン
+        const customEngineList = document.getElementById('custom-engine-list');
+        const addCustomEngineForm = document.getElementById('add-custom-engine-form');
+        const customEngineNameInput = document.getElementById('custom-engine-name');
+        const customEngineUrlInput = document.getElementById('custom-engine-url');
+
+        // インスタント検索
+        const instantResultsContainer = document.getElementById('instant-results');
+        const instantResultsList = document.getElementById('instant-results-list');
+        const instantEngineSelector = document.getElementById('instant-engine-selector');
+        let suggestDebounceTimer;
+        let currentInstantEngine = 'google';
+        
+        // ショートカットV2
+        const shortcutsBtn = document.getElementById('shortcuts-btn');
+        const shortcutsContainer = document.getElementById('shortcuts-container');
+        const shortcutCategoriesContainer = document.getElementById('shortcut-categories');
+        const shortcutItemsWrapper = document.getElementById('shortcut-items-wrapper');
+        const editShortcutsBtn = document.getElementById('edit-shortcuts-btn');
+        const addCategoryBtn = document.getElementById('add-category-btn');
+        const renameCategoryBtn = document.getElementById('rename-category-btn');
+        const deleteCategoryBtn = document.getElementById('delete-category-btn');
+        const addShortcutOverlay = document.getElementById('add-shortcut-overlay');
+        const addShortcutPanel = document.getElementById('add-shortcut-panel');
+        const addShortcutForm = document.getElementById('add-shortcut-form');
+        const shortcutNameInput = document.getElementById('shortcut-name-input');
+        const shortcutUrlInput = document.getElementById('shortcut-url-input');
+        const closeAddShortcutBtn = document.getElementById('close-add-shortcut-btn');
+        let isEditingShortcuts = false;
+        let draggedShortcut = { element: null, fromCategory: null, shortcutId: null };
+
+        // メモ帳
+        const memoBtn = document.getElementById('memo-btn');
+        const memoContainer = document.getElementById('memo-container');
+        const memoOverlay = document.getElementById('memo-overlay');
+        const memoTextarea = document.getElementById('memo-textarea');
+        const memoMinimizeBtn = document.getElementById('memo-minimize-btn');
+        const memoCloseBtn = document.getElementById('memo-close-btn');
+        
+        // 履歴
+        const historyBtn = document.getElementById('history-btn');
+        const historyPanel = document.getElementById('history-panel');
+        const historyOverlay = document.getElementById('history-overlay');
+        const historyList = document.getElementById('history-list');
+        const historyCloseBtn = document.getElementById('history-close-btn');
+
+        // インポート/エクスポート
+        const exportBtn = document.getElementById('export-settings-btn');
+        const importBtn = document.getElementById('import-settings-btn');
+        const importFileInput = document.getElementById('import-file-input');
+
+        // 利用規約
+        const termsBtn = document.getElementById('terms-of-service-btn');
+        const termsPanel = document.getElementById('terms-panel');
+        const termsOverlay = document.getElementById('terms-overlay');
+        const termsCloseBtn = document.getElementById('terms-close-btn');
+
+        // オーディオプレイヤー要素
+        const audioBtn = document.getElementById('audio-btn');
+        const audioPlayerPanel = document.getElementById('audio-player-panel');
+        const audioOverlay = document.getElementById('audio-overlay');
+        const audioCloseBtn = document.getElementById('audio-close-btn');
+        const audioPlayBtn = document.getElementById('audio-play-btn');
+        const iconPlay = document.getElementById('icon-play');
+        const iconPause = document.getElementById('icon-pause');
+        const audioVolume = document.getElementById('audio-volume');
+        const audioSourceSelect = document.getElementById('audio-source-select');
+        const audioUrlInput = document.getElementById('audio-url-input');
+        const audioFileInput = document.getElementById('audio-file-input');
+        let currentAudio = new Audio();
+        let isAudioPlaying = false;
+
+        const MAX_FILE_SIZE = 5 * 1024 * 1024; // 5MB
+
+        // --- 検索エンジン定義 ---
+        const BASE_SEARCH_ENGINES = {
+            google: { name: 'Google', url: 'https://www.google.com/search?q=%s', suggest: 'https://www.google.com/complete/search?client=firefox&q=%s' },
+            bing: { name: 'Bing', url: 'https://www.bing.com/search?q=%s', suggest: 'https://api.bing.com/osjson.aspx?query=%s' },
+            duckduckgo: { name: 'DuckDuckGo', url: 'https://duckduckgo.com/?q=%s', suggest: 'https://duckduckgo.com/ac/?q=%s' },
+            yahoo: { name: 'Yahoo! JP', url: 'https://search.yahoo.co.jp/search?p=%s', suggest: 'https://search.yahoo.co.jp/sugg/ff?output=json&command=%s' }
+        };
+
+        const getCustomEngines = () => JSON.parse(localStorage.getItem('customSearchEngines')) || [];
+        const saveCustomEngines = (engines) => localStorage.setItem('customSearchEngines', JSON.stringify(engines));
+
+        function getAllEngines() {
+            const customEngines = getCustomEngines().reduce((obj, engine) => {
+                obj[engine.id] = { name: engine.name, url: engine.url, suggest: null, isCustom: true };
+                return obj;
+            }, {});
+            return { ...BASE_SEARCH_ENGINES, ...customEngines };
+        }
+        
+        // --- 時刻表示 ---
+        let clockInterval;
+        function updateClock() {
+            const now = new Date();
+            clockElement.textContent = `${String(now.getHours()).padStart(2,'0')}:${String(now.getMinutes()).padStart(2,'0')}`;
+        }
+        
+        // --- 設定機能 ---
+        const defaultSettings = {
+            bgType: 'color', bgValue: '#0D0D0D', bgFileMime: '',
+            bgBrightness: '100', bgBlur: '0', 
+            themeColor: '#8B5CF6',
+            uiZoom: '1', 
+            showClock: true,
+            enableShortcuts: true, enableMemo: true, enableHistory: true,
+            defaultEngine: 'google', userIconUrl: ''
+        };
+        
+        function renderQuickEngineSelector() {
+            const allEngines = getAllEngines();
+            const settings = JSON.parse(localStorage.getItem('customSearchSettings')) || { ...defaultSettings };
+            const current = allEngines[settings.defaultEngine] ? settings.defaultEngine : 'google';
+
+            quickEngineSelector.innerHTML = '';
+            Object.entries(allEngines).forEach(([id, engine]) => {
+                const radioId = `quick-engine-${id}`;
+                const wrapper = document.createElement('div');
+                wrapper.innerHTML = `<input type="radio" id="${radioId}" name="quick-engine" value="${id}" ${id === current ? 'checked' : ''}><label for="${radioId}">${engine.name}</label>`;
+                quickEngineSelector.appendChild(wrapper);
+            });
+            quickEngineSelector.querySelectorAll('input[name="quick-engine"]').forEach(radio => {
+                radio.addEventListener('change', (e) => saveSettings({ defaultEngine: e.target.value }));
+            });
+        }
+
+        function applySettings() {
+            const settings = JSON.parse(localStorage.getItem('customSearchSettings')) || { ...defaultSettings };
+            const allEngines = getAllEngines();
+
+            const themeColor = settings.themeColor || defaultSettings.themeColor;
+            document.documentElement.style.setProperty('--accent-color', themeColor);
+            themeColorPicker.value = themeColor;
+
+            const zoom = settings.uiZoom || '1';
+            document.body.style.zoom = zoom;
+            uiZoomInput.value = zoom;
+
+            bgColorInput.value = settings.bgType === 'color' ? settings.bgValue : defaultSettings.bgValue;
+            bgImageUrlInput.value = settings.bgType === 'url' ? settings.bgValue : '';
+            bgBrightnessInput.value = settings.bgBrightness;
+            bgBlurInput.value = settings.bgBlur;
+            showClockInput.checked = settings.showClock;
+            enableShortcutsInput.checked = settings.enableShortcuts;
+            enableMemoInput.checked = settings.enableMemo;
+            enableHistoryInput.checked = settings.enableHistory;
+            userIconUrlInput.value = settings.userIconUrl;
+            
+            userIconLink.href = settings.userIconUrl || '#';
+            userIconLink.style.pointerEvents = settings.userIconUrl ? 'auto' : 'none';
+
+            settingsEngineSelector.innerHTML = '';
+            const current = allEngines[settings.defaultEngine] ? settings.defaultEngine : 'google';
+            for (const [id, engine] of Object.entries(allEngines)) {
+                const div = document.createElement('div');
+                div.innerHTML = `<input type="radio" id="${id}-default" name="default-engine" value="${id}" ${id === current ? 'checked' : ''}><label for="${id}-default">${engine.name}</label>`;
+                settingsEngineSelector.appendChild(div);
+            }
+            renderQuickEngineSelector();
+
+            customEngineList.innerHTML = '';
+            getCustomEngines().forEach(engine => {
+                const li = document.createElement('li');
+                li.innerHTML = `<span>${engine.name}</span> <button class="delete-engine-btn" data-id="${engine.id}">&times;</button>`;
+                customEngineList.appendChild(li);
+            });
+            customEngineList.querySelectorAll('.delete-engine-btn').forEach(btn => {
+                btn.addEventListener('click', (e) => {
+                    if (confirm('削除しますか？')) {
+                        let engines = getCustomEngines();
+                        saveCustomEngines(engines.filter(e => e.id !== e.target.dataset.id));
+                        if (settings.defaultEngine === e.target.dataset.id) saveSettings({ defaultEngine: 'google' });
+                        applySettings();
+                    }
+                });
+            });
+
+            bgMediaContainer.style.backgroundImage = '';
+            bgVideo.src = ''; bgVideo.style.display = 'none';
+            if (settings.bgType === 'url' || (settings.bgType === 'file' && settings.bgValue)) {
+                const mime = (settings.bgFileMime || '').toLowerCase();
+                if (mime.startsWith('video/')) {
+                    bgVideo.src = settings.bgValue; bgVideo.style.display = 'block';
+                } else {
+                    bgMediaContainer.style.backgroundImage = `url(${settings.bgValue})`;
+                }
+                document.body.style.backgroundColor = 'transparent';
+            } else {
+                document.body.style.backgroundColor = settings.bgValue;
+            }
+            bgMediaContainer.style.filter = `brightness(${settings.bgBrightness}%) blur(${settings.bgBlur}px)`;
+            
+            if (settings.showClock) {
+                clockElement.style.display = 'block'; updateClock();
+                if (!clockInterval) clockInterval = setInterval(updateClock, 1000);
+            } else {
+                clockElement.style.display = 'none';
+                clearInterval(clockInterval); clockInterval = null;
+            }
+            
+            shortcutsBtn.classList.toggle('hidden', !settings.enableShortcuts);
+            if (!settings.enableShortcuts) shortcutsContainer.classList.remove('visible');
+            memoBtn.classList.toggle('hidden', !settings.enableMemo);
+            if (!settings.enableMemo) memoContainer.classList.remove('visible');
+            historyBtn.classList.toggle('hidden', !settings.enableHistory);
+            if (!settings.enableHistory) { historyPanel.classList.add('hidden'); historyOverlay.classList.add('hidden'); }
+        }
+
+        function saveSettings(newSettings) {
+            let currentSettings = JSON.parse(localStorage.getItem('customSearchSettings')) || { ...defaultSettings };
+            const updatedSettings = { ...currentSettings, ...newSettings };
+            localStorage.setItem('customSearchSettings', JSON.stringify(updatedSettings));
+            applySettings();
+        }
+        
+        function handleFileSelect(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+            if (file.size > MAX_FILE_SIZE) { alert('5MB以下のファイルを選択してください。'); return; }
+            const reader = new FileReader();
+            reader.onload = (e) => saveSettings({ bgType: 'file', bgValue: e.target.result, bgFileMime: file.type });
+            reader.readAsDataURL(file);
+            bgFileInput.value = '';
+        }
+        
+        function togglePanel(panel, overlay) {
+            const isHidden = panel.classList.contains('hidden');
+            if (isHidden) { panel.classList.remove('hidden'); overlay.classList.remove('hidden'); }
+            else { panel.classList.add('hidden'); overlay.classList.add('hidden'); }
+        }
+
+        settingsBtn.addEventListener('click', () => togglePanel(settingsPanel, settingsOverlay));
+        settingsOverlay.addEventListener('click', () => togglePanel(settingsPanel, settingsOverlay));
+        settingsCloseBtn.addEventListener('click', () => togglePanel(settingsPanel, settingsOverlay));
+        
+        bgImageUrlInput.addEventListener('change', () => saveSettings({ bgType: 'url', bgValue: bgImageUrlInput.value.trim(), bgFileMime: 'image/' }));
+        bgColorInput.addEventListener('input', () => saveSettings({ bgType: 'color', bgValue: bgColorInput.value }));
+        selectFileBtn.addEventListener('click', () => bgFileInput.click());
+        bgFileInput.addEventListener('change', handleFileSelect);
+        bgBrightnessInput.addEventListener('input', () => saveSettings({ bgBrightness: bgBrightnessInput.value }));
+        bgBlurInput.addEventListener('input', () => saveSettings({ bgBlur: bgBlurInput.value }));
+        showClockInput.addEventListener('change', () => saveSettings({ showClock: showClockInput.checked }));
+        enableShortcutsInput.addEventListener('change', () => saveSettings({ enableShortcuts: enableShortcutsInput.checked }));
+        enableMemoInput.addEventListener('change', () => saveSettings({ enableMemo: enableMemoInput.checked }));
+        enableHistoryInput.addEventListener('change', () => saveSettings({ enableHistory: enableHistoryInput.checked }));
+        settingsEngineSelector.addEventListener('change', (e) => saveSettings({ defaultEngine: e.target.value }));
+        userIconUrlInput.addEventListener('change', () => saveSettings({ userIconUrl: userIconUrlInput.value.trim() }));
+        
+        themeColorPicker.addEventListener('input', (e) => saveSettings({ themeColor: e.target.value }));
+        resetThemeBtn.addEventListener('click', () => saveSettings({ themeColor: defaultSettings.themeColor }));
+        
+        uiZoomInput.addEventListener('input', (e) => saveSettings({ uiZoom: e.target.value }));
+
+        resetBtn.addEventListener('click', () => {
+            if (confirm('全データをリセットしますか？')) { localStorage.clear(); location.reload(); }
+        });
+
+        addCustomEngineForm.addEventListener('submit', (e) => {
+            e.preventDefault();
+            const name = customEngineNameInput.value.trim();
+            const url = customEngineUrlInput.value.trim();
+            if (!url.includes('%s')) { alert('%s を含めてください。'); return; }
+            const engines = getCustomEngines();
+            engines.push({ id: `custom_${Date.now()}`, name, url });
+            saveCustomEngines(engines);
+            addCustomEngineForm.reset();
+            applySettings();
+        });
+
+        // --- 検索実行 ---
+        function performSearch(query) {
+             if (query) {
+                const engineId = document.querySelector('input[name="quick-engine"]:checked').value;
+                const searchUrl = getAllEngines()[engineId].url.replace('%s', encodeURIComponent(query));
+                saveSearchHistory(query);
+                window.open(searchUrl, '_blank');
+            }
+        }
+        searchForm.addEventListener('submit', (event) => { event.preventDefault(); performSearch(searchInput.value.trim()); });
+
+        // --- インスタント検索 ---
+        function fetchJsonp(url, callback) {
+            const callbackName = 'jsonp_callback_' + Math.round(100000 * Math.random());
+            window[callbackName] = function(data) { delete window[callbackName]; document.body.removeChild(script); callback(data); };
+            const script = document.createElement('script');
+            script.src = url + (url.indexOf('?') >= 0 ? '&' : '?') + 'callback=' + callbackName;
+            document.body.appendChild(script);
+        }
+        function getSuggestions(query, engineKey) {
+            const engine = getAllEngines()[engineKey];
+            if (!engine || !engine.suggest || query.length < 1) { instantResultsContainer.classList.add('hidden'); return; }
+            quickEngineSelector.classList.remove('hidden');
+            const url = engine.suggest.replace('%s', encodeURIComponent(query));
+            const callback = (data) => {
+                let suggestions = [];
+                if (Array.isArray(data)) { suggestions = Array.isArray(data[1]) ? data[1] : data.map(i => i.phrase); }
+                instantResultsList.innerHTML = '';
+                if (suggestions.length > 0) {
+                    suggestions.forEach(sugg => {
+                        const li = document.createElement('li');
+                        li.textContent = sugg;
+                        li.addEventListener('click', () => { searchInput.value = sugg; performSearch(sugg); instantResultsContainer.classList.add('hidden'); });
+                        instantResultsList.appendChild(li);
+                    });
+                    instantResultsContainer.classList.remove('hidden');
+                } else { instantResultsContainer.classList.add('hidden'); }
+            };
+            if (['bing', 'yahoo'].includes(engineKey)) fetchJsonp(url.replace(/callback=\?|jsoncallback=\?/, ''), callback);
+            else fetch(url).then(res => res.json()).then(callback).catch(() => instantResultsContainer.classList.add('hidden'));
+        }
+        
+        searchInput.addEventListener('input', () => {
+            clearTimeout(suggestDebounceTimer);
+            const query = searchInput.value.trim();
+            if (query) suggestDebounceTimer = setTimeout(() => getSuggestions(query, currentInstantEngine), 250);
+            else instantResultsContainer.classList.add('hidden');
+        });
+        searchInput.addEventListener('focus', () => {
+             instantEngineSelector.innerHTML = '';
+             const settings = JSON.parse(localStorage.getItem('customSearchSettings')) || { ...defaultSettings };
+             currentInstantEngine = settings.defaultEngine;
+             Object.entries(getAllEngines()).forEach(([id, engine]) => {
+                if (!engine.isCustom) {
+                    const tab = document.createElement('div');
+                    tab.className = `engine-tab ${id === currentInstantEngine ? 'active' : ''}`;
+                    tab.textContent = engine.name;
+                    tab.addEventListener('click', () => {
+                        currentInstantEngine = id;
+                        document.querySelectorAll('.engine-tab').forEach(t => t.classList.remove('active'));
+                        tab.classList.add('active');
+                        getSuggestions(searchInput.value.trim(), currentInstantEngine);
+                    });
+                    instantEngineSelector.appendChild(tab);
+                }
+             });
+             quickEngineSelector.classList.remove('hidden');
+             if (searchInput.value.trim()) getSuggestions(searchInput.value.trim(), currentInstantEngine);
+        });
+        document.addEventListener('click', (e) => {
+            if (!searchForm.contains(e.target)) { instantResultsContainer.classList.add('hidden'); quickEngineSelector.classList.add('hidden'); }
+        });
+
+        // --- ショートカット V2 ---
+        const getShortcutsData = () => {
+            const data = JSON.parse(localStorage.getItem('shortcutsDataV2'));
+            return (!data || !data.categories) ? { activeCategoryId: 'cat_default', categories: [{ id: 'cat_default', name: 'メイン', shortcuts: [] }] } : data;
+        };
+        const saveShortcutsData = (data) => localStorage.setItem('shortcutsDataV2', JSON.stringify(data));
+
+        function renderShortcuts() {
+            const data = getShortcutsData();
+            const activeCategory = data.categories.find(c => c.id === data.activeCategoryId) || data.categories[0];
+            shortcutCategoriesContainer.innerHTML = '';
+            data.categories.forEach(category => {
+                const tab = document.createElement('div');
+                tab.className = `shortcut-category-tab ${category.id === activeCategory.id ? 'active' : ''}`;
+                tab.textContent = category.name;
+                tab.addEventListener('click', () => {
+                    data.activeCategoryId = category.id; saveShortcutsData(data); renderShortcuts();
+                });
+                // PC Drag & Drop
+                tab.addEventListener('dragover', (e) => { if (isEditingShortcuts && draggedShortcut.fromCategory !== category.id) e.preventDefault(); });
+                tab.addEventListener('drop', (e) => {
+                    e.preventDefault();
+                    if (draggedShortcut.fromCategory !== category.id) {
+                        const fromCat = data.categories.find(c => c.id === draggedShortcut.fromCategory);
+                        const toCat = data.categories.find(c => c.id === category.id);
+                        const idx = fromCat.shortcuts.findIndex(sc => sc.id === draggedShortcut.shortcutId);
+                        if (idx > -1) { toCat.shortcuts.push(fromCat.shortcuts.splice(idx, 1)[0]); saveShortcutsData(data); renderShortcuts(); }
+                    }
+                });
+                shortcutCategoriesContainer.appendChild(tab);
+            });
+
+            shortcutItemsWrapper.innerHTML = '';
+            activeCategory.shortcuts.forEach(shortcut => {
+                const item = document.createElement('a');
+                item.href = shortcut.url; item.className = 'shortcut-item'; item.target = '_blank';
+                item.draggable = isEditingShortcuts; item.dataset.shortcutId = shortcut.id;
+                item.innerHTML = `<div class="shortcut-icon-wrapper"><img src="https://www.google.com/s2/favicons?domain=${new URL(shortcut.url).hostname}&sz=64" onerror="this.parentElement.innerHTML='<div>${shortcut.name[0]}</div>'"></div><span class="shortcut-name">${shortcut.name}</span><button class="delete-shortcut-btn" data-id="${shortcut.id}">&times;</button>`;
+                shortcutItemsWrapper.appendChild(item);
+            });
+            const addBtn = document.createElement('div');
+            addBtn.className = 'add-shortcut-btn';
+            addBtn.innerHTML = `<div class="shortcut-icon-wrapper">+</div><span class="shortcut-name">追加</span>`;
+            addBtn.addEventListener('click', () => { togglePanel(addShortcutPanel, addShortcutOverlay); shortcutNameInput.focus(); });
+            shortcutItemsWrapper.appendChild(addBtn);
+            
+            shortcutItemsWrapper.querySelectorAll('.delete-shortcut-btn').forEach(btn => btn.addEventListener('click', (e) => {
+                e.preventDefault(); e.stopPropagation();
+                if (confirm('削除しますか？')) {
+                    activeCategory.shortcuts = activeCategory.shortcuts.filter(sc => sc.id !== e.target.dataset.id);
+                    saveShortcutsData(data); renderShortcuts();
+                }
+            }));
+            if(isEditingShortcuts) {
+                shortcutItemsWrapper.querySelectorAll('.shortcut-item').forEach(item => {
+                    item.addEventListener('dragstart', () => { draggedShortcut = { element: item, fromCategory: data.activeCategoryId, shortcutId: item.dataset.shortcutId }; });
+                    item.addEventListener('dragover', (e) => {
+                        e.preventDefault();
+                        const afterElement = [...shortcutItemsWrapper.querySelectorAll('.shortcut-item:not(.dragging)')].reduce((closest, child) => {
+                            const box = child.getBoundingClientRect(); const offset = e.clientX - box.left - box.width / 2;
+                            return (offset < 0 && offset > closest.offset) ? { offset: offset, element: child } : closest;
+                        }, { offset: Number.NEGATIVE_INFINITY }).element;
+                        if (afterElement == null) shortcutItemsWrapper.insertBefore(draggedShortcut.element, addBtn);
+                        else shortcutItemsWrapper.insertBefore(draggedShortcut.element, afterElement);
+                    });
+                    item.addEventListener('drop', (e) => {
+                        e.preventDefault();
+                        const newOrder = Array.from(shortcutItemsWrapper.querySelectorAll('.shortcut-item')).map(el => el.dataset.shortcutId);
+                        activeCategory.shortcuts.sort((a, b) => newOrder.indexOf(a.id) - newOrder.indexOf(b.id));
+                        saveShortcutsData(data); renderShortcuts();
+                    });
+                });
+            }
+        }
+        
+        shortcutsBtn.addEventListener('click', () => { shortcutsContainer.classList.toggle('visible'); localStorage.setItem('shortcutsVisible', shortcutsContainer.classList.contains('visible')); });
+        addShortcutForm.addEventListener('submit', (e) => {
+            e.preventDefault();
+            let data = getShortcutsData();
+            data.categories.find(c => c.id === data.activeCategoryId).shortcuts.push({ id: `sc_${Date.now()}`, name: shortcutNameInput.value.trim(), url: shortcutUrlInput.value.trim() });
+            saveShortcutsData(data); renderShortcuts(); togglePanel(addShortcutPanel, addShortcutOverlay); addShortcutForm.reset();
+        });
+        addShortcutOverlay.addEventListener('click', () => togglePanel(addShortcutPanel, addShortcutOverlay));
+        closeAddShortcutBtn.addEventListener('click', () => togglePanel(addShortcutPanel, addShortcutOverlay));
+
+        editShortcutsBtn.addEventListener('click', () => {
+            isEditingShortcuts = !isEditingShortcuts;
+            shortcutsContainer.classList.toggle('editing', isEditingShortcuts);
+            editShortcutsBtn.style.color = isEditingShortcuts ? 'var(--accent-color)' : 'var(--secondary-text-color)';
+            renderShortcuts();
+        });
+        addCategoryBtn.addEventListener('click', () => {
+            const name = prompt('カテゴリー名:');
+            if (name) {
+                let data = getShortcutsData();
+                const id = `cat_${Date.now()}`;
+                data.categories.push({ id, name, shortcuts: [] });
+                data.activeCategoryId = id;
+                saveShortcutsData(data); renderShortcuts();
+            }
+        });
+        renameCategoryBtn.addEventListener('click', () => {
+            let data = getShortcutsData();
+            let cat = data.categories.find(c => c.id === data.activeCategoryId);
+            const name = prompt('カテゴリー名:', cat.name);
+            if (name) { cat.name = name; saveShortcutsData(data); renderShortcuts(); }
+        });
+        deleteCategoryBtn.addEventListener('click', () => {
+            let data = getShortcutsData();
+            if (data.categories.length <= 1) { alert('削除できません'); return; }
+            if (confirm('このカテゴリーを削除しますか？')) {
+                data.categories = data.categories.filter(c => c.id !== data.activeCategoryId);
+                data.activeCategoryId = data.categories[0].id;
+                saveShortcutsData(data); renderShortcuts();
+            }
+        });
+
+        // --- メモ帳 ---
+        function toggleMemo() {
+            const isVisible = memoContainer.classList.contains('visible');
+            if (!isVisible) {
+                memoContainer.classList.add('visible');
+                // モバイル対応: オーバーレイを表示する行を削除しました
+                // if(window.innerWidth <= 768) memoOverlay.classList.remove('hidden');
+            } else {
+                memoContainer.classList.remove('visible');
+                memoOverlay.classList.add('hidden');
+            }
+            localStorage.setItem('memoState', JSON.stringify({visible: !isVisible, minimized: false}));
+        }
+
+        memoBtn.addEventListener('click', toggleMemo);
+        memoCloseBtn.addEventListener('click', () => { 
+            memoContainer.classList.remove('visible'); 
+            memoOverlay.classList.add('hidden');
+            localStorage.setItem('memoState', JSON.stringify({visible: false})); 
+        });
+        memoOverlay.addEventListener('click', () => {
+            memoContainer.classList.remove('visible'); 
+            memoOverlay.classList.add('hidden');
+        });
+        memoMinimizeBtn.addEventListener('click', () => { memoContainer.classList.toggle('minimized'); });
+        memoTextarea.addEventListener('input', () => localStorage.setItem('memoContent', memoTextarea.value));
+
+        // --- 履歴 ---
+        const getSearchHistory = () => JSON.parse(localStorage.getItem('searchHistory')) || [];
+        const saveSearchHistory = (query) => {
+            if (!JSON.parse(localStorage.getItem('customSearchSettings')).enableHistory) return;
+            let h = getSearchHistory().filter(i => i !== query);
+            h.unshift(query);
+            localStorage.setItem('searchHistory', JSON.stringify(h.slice(50)));
+        };
+        historyBtn.addEventListener('click', () => {
+            togglePanel(historyPanel, historyOverlay);
+            historyList.innerHTML = '';
+            const history = getSearchHistory();
+            if (history.length === 0) historyList.innerHTML = '<li style="justify-content:center; cursor:default;">履歴なし</li>';
+            else history.forEach(q => {
+                const li = document.createElement('li');
+                li.innerHTML = `<span>${q}</span><button class="delete-history-btn">&times;</button>`;
+                li.addEventListener('click', () => { searchInput.value = q; performSearch(q); togglePanel(historyPanel, historyOverlay); });
+                li.querySelector('button').addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    localStorage.setItem('searchHistory', JSON.stringify(getSearchHistory().filter(i => i !== q)));
+                    li.remove();
+                });
+                historyList.appendChild(li);
+            });
+        });
+        historyOverlay.addEventListener('click', () => togglePanel(historyPanel, historyOverlay));
+        historyCloseBtn.addEventListener('click', () => togglePanel(historyPanel, historyOverlay));
+
+        // ★★★ オーディオプレイヤー制御 ★★★
+        function saveAudioState() {
+            const state = { volume: audioVolume.value, sourceType: audioSourceSelect.value, customUrl: audioUrlInput.value };
+            localStorage.setItem('audioPlayerState', JSON.stringify(state));
+        }
+
+        function loadAudioState() {
+            const savedState = JSON.parse(localStorage.getItem('audioPlayerState'));
+            if (!savedState) return;
+            if (savedState.volume) { audioVolume.value = savedState.volume; currentAudio.volume = savedState.volume; }
+            if (savedState.sourceType) {
+                audioSourceSelect.value = savedState.sourceType;
+                if (savedState.sourceType === 'custom_url') {
+                    audioUrlInput.classList.add('visible');
+                    if (savedState.customUrl) { audioUrlInput.value = savedState.customUrl; currentAudio.src = savedState.customUrl; }
+                } else if (savedState.sourceType === 'local_file') {
+                    audioFileInput.classList.add('visible');
+                } else {
+                    currentAudio.src = savedState.sourceType;
+                }
+            }
+        }
+
+        function toggleAudioPanel() {
+            const isHidden = audioPlayerPanel.style.visibility === 'hidden' || !audioPlayerPanel.classList.contains('visible');
+            if(isHidden) {
+                audioPlayerPanel.classList.add('visible');
+                // モバイル対応: オーバーレイを表示する行を削除しました
+                // if(window.innerWidth <= 768) audioOverlay.classList.remove('hidden');
+            } else {
+                audioPlayerPanel.classList.remove('visible');
+                audioOverlay.classList.add('hidden');
+            }
+        }
+
+        audioBtn.addEventListener('click', toggleAudioPanel);
+        audioCloseBtn.addEventListener('click', toggleAudioPanel);
+        audioOverlay.addEventListener('click', toggleAudioPanel);
+
+        audioSourceSelect.addEventListener('change', (e) => {
+            const val = e.target.value;
+            audioUrlInput.classList.remove('visible');
+            audioFileInput.classList.remove('visible');
+            if (val === 'custom_url') { audioUrlInput.classList.add('visible'); audioUrlInput.focus(); }
+            else if (val === 'local_file') { audioFileInput.classList.add('visible'); }
+            else { playAudio(val); }
+            saveAudioState();
+        });
+
+        audioUrlInput.addEventListener('change', () => { if(audioUrlInput.value) { playAudio(audioUrlInput.value); saveAudioState(); } });
+        audioFileInput.addEventListener('change', (e) => { const file = e.target.files[0]; if (file) { const url = URL.createObjectURL(file); playAudio(url); } });
+
+        function playAudio(src) {
+            currentAudio.src = src;
+            currentAudio.play().then(() => { isAudioPlaying = true; updatePlayIcon(); }).catch(e => { console.error(e); isAudioPlaying = false; updatePlayIcon(); });
+        }
+
+        audioPlayBtn.addEventListener('click', () => {
+            if (currentAudio.src) {
+                if (isAudioPlaying) { currentAudio.pause(); isAudioPlaying = false; }
+                else { currentAudio.play(); isAudioPlaying = true; }
+                updatePlayIcon();
+            }
+        });
+
+        audioVolume.addEventListener('input', (e) => { currentAudio.volume = e.target.value; saveAudioState(); });
+        function updatePlayIcon() {
+            if (isAudioPlaying) { iconPlay.classList.add('hidden'); iconPause.classList.remove('hidden'); }
+            else { iconPlay.classList.remove('hidden'); iconPause.classList.add('hidden'); }
+        }
+
+        // 軽量エクスポート機能
+        exportBtn.addEventListener('click', () => {
+            const dataToExport = {};
+            let settings = JSON.parse(localStorage.getItem('customSearchSettings')) || {};
+            let cleanSettings = { ...settings };
+            if (cleanSettings.bgType === 'file' && cleanSettings.bgValue && cleanSettings.bgValue.startsWith('data:')) cleanSettings.bgValue = ''; 
+            if (cleanSettings.userIconUrl && cleanSettings.userIconUrl.startsWith('data:')) cleanSettings.userIconUrl = '';
+            dataToExport['customSearchSettings'] = JSON.stringify(cleanSettings);
+            ['customSearchEngines', 'shortcutsDataV2', 'memoContent', 'searchHistory', 'mainTitleText', 'mainSubtitleText', 'audioPlayerState'].forEach(key => { dataToExport[key] = localStorage.getItem(key); });
+            const blob = new Blob([JSON.stringify(dataToExport, null, 2)], { type: 'application/json' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a'); a.href = url; a.download = 'pering_lite_settings.json';
+            document.body.appendChild(a); a.click(); document.body.removeChild(a); URL.revokeObjectURL(url);
+        });
+
+        importBtn.addEventListener('click', () => importFileInput.click());
+        importFileInput.addEventListener('change', (e) => {
+            const file = e.target.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = (ev) => {
+                try {
+                    const imported = JSON.parse(ev.target.result);
+                    if (confirm('設定を上書きしますか？')) {
+                        Object.keys(imported).forEach(key => { if(imported[key]) localStorage.setItem(key, imported[key]); });
+                        alert('完了しました。リロードします。'); location.reload();
+                    }
+                } catch (err) { alert('ファイルが無効です'); }
+                importFileInput.value = '';
+            };
+            reader.readAsText(file);
+        });
+
+        // 隠し機能
+        let logoClicks = 0; let clickTimer;
+        logo.addEventListener('click', () => {
+            logoClicks++; clearTimeout(clickTimer); clickTimer = setTimeout(() => logoClicks=0, 600);
+            if (logoClicks === 3) {
+                logoClicks = 0;
+                const editable = !mainTitle.isContentEditable;
+                mainTitle.contentEditable = editable; mainSubtitle.contentEditable = editable;
+                if(editable) mainTitle.focus();
+            }
+        });
+        [mainTitle, mainSubtitle].forEach(el => {
+            el.addEventListener('blur', () => { localStorage.setItem(el.id + 'Text', el.textContent); el.contentEditable = 'false'; });
+            el.addEventListener('keydown', (e) => { if(e.key==='Enter'){ e.preventDefault(); el.blur(); }});
+        });
+
+        // 利用規約パネル
+        termsBtn.addEventListener('click', () => togglePanel(termsPanel, termsOverlay));
+        termsOverlay.addEventListener('click', () => togglePanel(termsPanel, termsOverlay));
+        termsCloseBtn.addEventListener('click', () => togglePanel(termsPanel, termsOverlay));
+
+        // 初期化
+        applySettings();
+        loadAudioState(); 
+        renderShortcuts();
+        if(localStorage.getItem('mainTitleText')) mainTitle.textContent = localStorage.getItem('mainTitleText');
+        if(localStorage.getItem('mainSubtitleText')) mainSubtitle.textContent = localStorage.getItem('mainSubtitleText');
+        if(localStorage.getItem('shortcutsVisible') === 'true' && JSON.parse(localStorage.getItem('customSearchSettings')).enableShortcuts) shortcutsContainer.classList.add('visible');
+        if(localStorage.getItem('memoContent')) memoTextarea.value = localStorage.getItem('memoContent');
+        const mState = JSON.parse(localStorage.getItem('memoState'));
+        if(mState && mState.visible) memoContainer.classList.add('visible');
+    });
+    </script>
+</body>
+</html>
